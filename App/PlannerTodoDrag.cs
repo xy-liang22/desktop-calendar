@@ -14,6 +14,7 @@ internal sealed partial class PlannerView
     Todo? dragSource, dragTarget;
     Point dragOrigin;
     bool dragging, acquiringCapture;
+    readonly System.Windows.Threading.DispatcherTimer edgeScroll = new() { Interval = TimeSpan.FromMilliseconds(45) };
     int dropZone;
     internal bool TodoDragging => dragging;
     void SetupTodoDrag()
@@ -30,7 +31,9 @@ internal sealed partial class PlannerView
             ContinueTodoDrag(e.GetPosition(TodoScroll));
             if (dragging) e.Handled = true;
         };
-        TodoScroll.PreviewMouseWheel += (_, e) => { if (!dragging) return; e.Handled = true; ScrollTodoDrag(e.Delta); };
+        // The focused element can still be the quick entry or a different column.
+        owner.AddHandler(Mouse.PreviewMouseWheelEvent, new MouseWheelEventHandler(TodoWheel), true);
+        edgeScroll.Tick += (_, _) => ScrollDragEdge(Mouse.GetPosition(TodoScroll));
         TodoScroll.PreviewMouseRightButtonDown += (_, e) => { if (dragging) { e.Handled = true; CancelTodoDrag(); } };
         TodoScroll.LostMouseCapture += (_, _) => { if (dragging) CancelTodoDrag(); };
         TodoScroll.PreviewMouseLeftButtonUp += async (_, e) =>
@@ -65,15 +68,48 @@ internal sealed partial class PlannerView
             if (!captured || dragSource == null) { if (TodoScroll.IsMouseCaptured) TodoScroll.ReleaseMouseCapture(); CancelTodoDrag(); return; }
             dragging = true; TodoScroll.Focus();
         }
-        if (dragging) UpdateTodoDrop(point);
+        if (dragging)
+        {
+            UpdateTodoDrop(point);
+            edgeScroll.IsEnabled = EdgeDirection(point) != 0;
+        }
     }
     void TodoDragKey(object sender, KeyEventArgs e) { if (dragSource != null && e.Key == Key.Escape) { CancelTodoDrag(); e.Handled = true; } }
     void TodoDragDeactivated(object? sender, EventArgs e) => CancelTodoDrag();
-    internal bool ScrollTodoDrag(int delta)
+    void TodoWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!dragging) return false;
-        bool moved = ScrollChaining.Route(TodoScroll, TodoScroll, delta);
-        TodoScroll.UpdateLayout(); UpdateTodoDrop(Mouse.GetPosition(TodoScroll)); return moved;
+        if (!dragging) return;
+        e.Handled = true;
+        ScrollTodoDrag(e.Delta);
+    }
+    internal void ScrollTodoDrag(int delta)
+    {
+        if (!dragging || delta == 0) return;
+        // Let a wheel reversal at the edge take precedence until the next pointer move.
+        edgeScroll.Stop();
+        double step = SystemParameters.WheelScrollLines < 0 ? TodoScroll.ViewportHeight : 16 * Math.Max(1, SystemParameters.WheelScrollLines);
+        ScrollDragBy(-delta / 120.0 * step, Mouse.GetPosition(TodoScroll));
+    }
+    int EdgeDirection(Point p)
+    {
+        if (p.X < 0 || p.X >= TodoScroll.ActualWidth || p.Y < 0 || p.Y > TodoScroll.ActualHeight) return 0;
+        double band = Math.Min(28, TodoScroll.ActualHeight / 4);
+        return p.Y < band ? -1 : p.Y > TodoScroll.ActualHeight - band ? 1 : 0;
+    }
+    internal void ScrollDragEdge(Point p)
+    {
+        int direction = EdgeDirection(p);
+        if (!dragging || direction == 0 || !ScrollDragBy(direction * 12, p)) edgeScroll.Stop();
+    }
+    bool ScrollDragBy(double distance, Point pointer)
+    {
+        double old = TodoScroll.VerticalOffset;
+        double target = Math.Clamp(old + distance, 0, TodoScroll.ScrollableHeight);
+        if (target == old) return false;
+        TodoScroll.ScrollToVerticalOffset(target);
+        TodoScroll.UpdateLayout();
+        if (dragging) UpdateTodoDrop(pointer);
+        return TodoScroll.VerticalOffset != old;
     }
     internal static int TodoDropZone(double y, double height) => y < height * .25 ? -1 : y > height * .75 ? 1 : 0;
     void UpdateTodoDrop(Point p)
@@ -100,6 +136,7 @@ internal sealed partial class PlannerView
     }
     internal void CancelTodoDrag()
     {
+        edgeScroll.Stop();
         bool captured = dragging; dragging = false; dragSource = dragTarget = null;
         if (captured && TodoScroll.IsMouseCaptured) TodoScroll.ReleaseMouseCapture();
         foreach (var row in Items.Children.OfType<Border>()) ResetDrop(row);

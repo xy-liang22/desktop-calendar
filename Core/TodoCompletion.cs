@@ -20,17 +20,28 @@ public static class TodoCompletion
     }
     public static string Guard(PlannerState s, Todo root) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
         Descendants(s, root).OrderBy(t => t.Id).Select(t => new { t.Id, t.ParentId, t.Status, t.CompletionIntent, t.CompletedAt, t.FrozenCarryDate, t.ProgressMode, t.ManualProgress }))));
-    internal static PlannerState Set(PlannerState s, Todo root, bool completed, DateTimeOffset now)
+    internal static PlannerState Set(PlannerState s, Todo root, bool completed, DateTimeOffset now, DateOnly? completedOn)
     {
         if (root.Status == TodoStatus.Cancelled) throw new PlannerException("CancelledTodo");
+        var zone = s.Options.TimeZoneId;
+        if (completedOn is DateOnly day)
+        {
+            if (!completed || root.Kind is not (TodoKind.CarryHistory or TodoKind.CarryLatest) ||
+                day < root.PlannedDate || day > PlannerTime.LocalDate(now, zone))
+                throw new PlannerException("InvalidCompletionDay");
+            // Correct a date without replaying the cascade or replacing its undo snapshot.
+            if (root.Status == TodoStatus.Completed)
+                return day == root.FrozenCarryDate ? s : Put(s, Finish(root, true, now, zone, day));
+        }
         var descendants = Descendants(s, root);
         if (completed)
         {
             if (root.Status == TodoStatus.Completed && root.CompletionIntent == CompletionIntent.ManualComplete) return s;
             var before = descendants.Select(t => new CompletionBefore(t.Id, t.Status, t.CompletionIntent, t.CompletedAt, t.FrozenCarryDate)).ToImmutableArray();
             foreach (var child in descendants.Where(t => t.Status != TodoStatus.Cancelled))
-                s = Put(s, Finish(child with { CompletionIntent = CompletionIntent.CascadeComplete }, true, now, s.Options.TimeZoneId));
-            root = Finish(root with { CompletionIntent = CompletionIntent.ManualComplete, CompletionSnapshot = null, CompletionSnapshotInvalidated = false }, true, now, s.Options.TimeZoneId);
+                s = Put(s, Finish(child with { CompletionIntent = CompletionIntent.CascadeComplete }, true, now, zone,
+                    child.Status == TodoStatus.Pending && child.PlannedDate <= completedOn ? completedOn : null));
+            root = Finish(root with { CompletionIntent = CompletionIntent.ManualComplete, CompletionSnapshot = null, CompletionSnapshotInvalidated = false }, true, now, zone, completedOn);
             s = Put(s, root);
             if (descendants.Length > 0) s = Put(s, root with { CompletionSnapshot = new(Guid.NewGuid(), now, Guard(s, root), before) });
         }
@@ -50,13 +61,19 @@ public static class TodoCompletion
         }
         return s;
     }
-    static Todo Finish(Todo t, bool completed, DateTimeOffset now, string zone)
+    static Todo Finish(Todo t, bool completed, DateTimeOffset now, string zone, DateOnly? day = null)
     {
         DateOnly? freeze = completed && t.Kind is TodoKind.CarryHistory or TodoKind.CarryLatest
-            ? t.FrozenCarryDate ?? new[] { t.PlannedDate, t.CarryDate ?? t.PlannedDate, PlannerTime.LocalDate(now, zone) }.Max() : null;
-        return t with { Status = completed ? TodoStatus.Completed : TodoStatus.Pending, CompletedAt = completed ? t.CompletedAt ?? now : null, FrozenCarryDate = freeze, ModifiedAt = now };
+            ? day ?? t.FrozenCarryDate ?? new[] { t.PlannedDate, t.CarryDate ?? t.PlannedDate, PlannerTime.LocalDate(now, zone) }.Max() : null;
+        var instant = t.CompletedAt ?? now;
+        if (day is DateOnly actual)
+        {
+            instant = actual == PlannerTime.LocalDate(now, zone) ? now : PlannerTime.Boundary(actual, zone);
+            if (PlannerTime.LocalDate(instant, zone) != actual) throw new PlannerException("InvalidCompletionDay");
+        }
+        return t with { Status = completed ? TodoStatus.Completed : TodoStatus.Pending, CompletedAt = completed ? instant : null, FrozenCarryDate = freeze, ModifiedAt = now };
     }
-    internal static PlannerState Reconcile(PlannerState before, PlannerState s, DateTimeOffset now, HashSet<Guid>? protectedIntents = null)
+    internal static PlannerState Reconcile(PlannerState before, PlannerState s, DateTimeOffset now, HashSet<Guid>? protectedIntents = null, DateOnly? completedOn = null)
     {
         var old = before.Todos.ToDictionary(t => t.Id); var current = s.Todos.ToDictionary(t => t.Id);
         var independent = old.Keys.Union(current.Keys).Where(id => !old.TryGetValue(id, out var a) || !current.TryGetValue(id, out var b) ||
@@ -110,7 +127,17 @@ public static class TodoCompletion
                 if (node.Status != TodoStatus.Cancelled)
                 {
                     bool completed = node.CompletionIntent is CompletionIntent.ManualComplete or CompletionIntent.CascadeComplete || node.CompletionIntent == CompletionIntent.Automatic && children.Length > 0 && PlannerQueries.Children(s, node).Where(t => t.Status != TodoStatus.Cancelled).All(t => t.Status == TodoStatus.Completed);
-                    if ((node.Status == TodoStatus.Completed) != completed) { s = Put(s, Finish(node, completed, now, s.Options.TimeZoneId)); changed = true; }
+                    if ((node.Status == TodoStatus.Completed) != completed)
+                    {
+                        DateOnly? day = null;
+                        if (completed && completedOn != null && node.CompletionIntent == CompletionIntent.Automatic)
+                        {
+                            var latest = PlannerQueries.Children(s, node).Where(t => t.Status == TodoStatus.Completed)
+                                .Max(t => PlannerTime.LocalDate(t.CompletedAt!.Value, s.Options.TimeZoneId));
+                            if (latest >= node.PlannedDate && latest <= PlannerTime.LocalDate(now, s.Options.TimeZoneId)) day = latest;
+                        }
+                        s = Put(s, Finish(node, completed, now, s.Options.TimeZoneId, day)); changed = true;
+                    }
                 }
                 visiting.Remove(id); done.Add(id);
             }

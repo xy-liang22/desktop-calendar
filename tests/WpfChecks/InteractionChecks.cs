@@ -77,8 +77,28 @@ internal static partial class StageThreeChecks
         bool assigned = window.SetRevealHotkey(chord); Check("shortcut can be registered after competing owner exits", assigned);
         if (assigned)
         {
-            window.HideToTray(); PostMessage(window.Session.Hotkey.Handle, 0x0312, new IntPtr(window.Session.Hotkey.Registration), IntPtr.Zero); await Idle();
+            async Task Shortcut()
+            {
+                PostMessage(window.Session.Hotkey.Handle, 0x0312, new IntPtr(window.Session.Hotkey.Registration), IntPtr.Zero);
+                await Idle();
+            }
+            window.HideToTray(); await Shortcut();
             Check("WM_HOTKEY dispatch restores hidden component without forcing topmost", window.IsVisible && window.Mode != DisplayMode.Tray && window.Session.Hotkey.Value == chord);
+            bool pinned = window.PreferredPinned;
+            await Shortcut();
+            Check("second shortcut hides to tray without losing registration or pin", !window.IsVisible && window.Mode == DisplayMode.Tray && window.Session.Hotkey.Value == chord && window.PreferredPinned == pinned);
+            await Shortcut(); window.EnterCompact(); await Idle();
+            await Shortcut();
+            Check("same shortcut hides compact component", window.Mode == DisplayMode.Tray && !window.IsVisible);
+            await Shortcut();
+            Check("same shortcut restores compact component", window.Mode == DisplayMode.Compact && window.IsVisible && window.PreferredPinned == pinned);
+            window.RestoreNormal(false); await Idle();
+            await DriveAsync(() => ApplicationSettings.Shortcut(window), async dialog =>
+            {
+                await Shortcut();
+                Check("shortcut leaves open sheet and owner intact", dialog.IsVisible && window.IsVisible && window.PlannerDialogDepth > 0);
+                Click(dialog.Actions.Children.OfType<Button>().First());
+            });
         }
         window.SetRevealHotkey(saved); Check("shortcut disable/revert unregisters temporary test binding", window.Session.Hotkey.Value == saved);
         string preferencePath = Path.Combine(DirectoryPath, "window-preferences.json");

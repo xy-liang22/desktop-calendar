@@ -321,6 +321,13 @@ public partial class MainWindow : Window
     }
     private IntPtr WindowMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
+        // Consume WM_MOUSEWHEEL once, even when native focus bypasses the captured list.
+        if (msg == 0x020A && PlannerView is { TodoDragging: true } view && view.TodoScroll.IsMouseCaptured)
+        {
+            handled = true;
+            view.ScrollTodoDrag(unchecked((short)(w.ToInt64() >> 16)));
+            return IntPtr.Zero;
+        }
         if (msg == 0x0047 || msg == 0x000F) TraceVisible(msg == 0x0047 ? "WINDOWPOSCHANGED" : "PAINT");
         // Our eight WPF grips own resizing. Do not let the invisible native frame
         // consume pointer input before Thumb can capture it on layered windows.

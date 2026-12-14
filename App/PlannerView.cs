@@ -168,7 +168,7 @@ internal sealed partial class PlannerView : Grid
                 if (node.ContextOnly) { foreach (var child in Controller.DisplayChildren(node)) AddCalendar(child, depth); return; }
                 var t = node.Value;
                 entries.Add(new(t.Title, Prefix(t, Controller.State!, date), t.Status == TodoStatus.Completed, Controller.Color(t), t.Important || t.Urgent,
-                    async () => { if (Controller.Writable) await Controller.ExecuteAsync(new SetTodoCompleted(TodoRef.Of(t), t.Status != TodoStatus.Completed)); },
+                    async () => { if (Controller.Writable) await Controller.ExecuteAsync(Controller.Toggle(t, date)); },
                     t.Id, t.ParentId, depth, node.Children.Length > 0, calendarExpanded.Contains(t.Id),
                     () => { if (!calendarExpanded.Add(t.Id)) calendarExpanded.Remove(t.Id); renderedMonth = default; Refresh(); },
                     t.Status != TodoStatus.Cancelled ? () => Controller.BeginInline(t, date) : null,
@@ -217,7 +217,7 @@ internal sealed partial class PlannerView : Grid
         var row = new Grid(); row.ColumnDefinitions.Add(new() { Width = new GridLength(4) }); row.ColumnDefinitions.Add(new() { Width = new GridLength(26) }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         At(row, new Border { Background = ThemeColors.Brush(ThemeColors.Accent(Controller.Color(task))), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 2, 0, 2) });
         var check = new CheckBox { IsChecked = task.Status == TodoStatus.Completed, IsEnabled = Controller.Writable && !node.ContextOnly, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6, 2, 3, 0) }; AutomationProperties.SetName(check, T("PlannerToggle") + " " + task.Title);
-        check.Click += async (_, e) => { e.Handled = true; bool complete = check.IsChecked == true; check.IsChecked = task.Status == TodoStatus.Completed; await Controller.ExecuteAsync(new SetTodoCompleted(TodoRef.Of(task), complete)); }; At(row, check, 0, 1);
+        check.Click += async (_, e) => { e.Handled = true; check.IsChecked = task.Status == TodoStatus.Completed; await Controller.ExecuteAsync(Controller.Toggle(task, Controller.SelectedDate)); }; At(row, check, 0, 1);
         var content = new StackPanel(); var line = new TextBlock { TextWrapping = TextWrapping.Wrap, TextDecorations = task.Status == TodoStatus.Completed ? TextDecorations.Strikethrough : null, Opacity = task.Status == TodoStatus.Completed ? .55 : 1 };
         if (task.Deadline != null) { var dueRun = new System.Windows.Documents.Run(WorkflowText.Deadline(task, Controller.DisplayZone) + " · ") { Foreground = ThemeColors.Brush(WorkflowText.DeadlineColor(task)), ToolTip = WorkflowText.Deadline(task, Controller.DisplayZone, true), FontWeight = FontWeights.SemiBold }; line.Inlines.Add(dueRun); deadlineRuns[task.Id] = dueRun; }
         line.Inlines.Add(new System.Windows.Documents.Run(PlannedPrefix(task, Controller.State!, Controller.SelectedDate)) { FontWeight = FontWeights.SemiBold, Foreground = PrototypeViews.Brush("#A3D9C4") }); line.Inlines.Add(new System.Windows.Documents.Run(task.Title) { FontWeight = task.Important || task.Urgent ? FontWeights.SemiBold : FontWeights.Normal }); content.Children.Add(line);
@@ -235,6 +235,10 @@ internal sealed partial class PlannerView : Grid
         void Action(string key, Action handler, bool enabled = true) { var item = new MenuItem { Header = T(key), IsEnabled = enabled && Controller.Writable }; item.Click += (_, _) => handler(); menu.Items.Add(item); }
         bool active = task.Status != TodoStatus.Cancelled;
         Action("PlannerEdit", () => Edit(task), active);
+        if (task.Kind is TodoKind.CarryHistory or TodoKind.CarryLatest)
+            Action(task.Status == TodoStatus.Completed ? "CarryCorrect" : "CarryBackdate", () => PlannerDialogs.CompleteCarry(owner, Controller, task), active && task.PlannedDate <= Controller.Today);
+        Action("Deadline", () => PlannerDialogs.Edit(owner, Controller, task, focusDeadline: true), active);
+        Action("BulkEdit", () => PlannerDialogs.BatchEdit(owner, Controller, task.Id), active && !node.ContextOnly);
         if (task.ParentId == null || task.Origin == null) Action("TodoChangeType", () => PlannerDialogs.ChangeType(owner, Controller, task), active);
         Action("PlannerAddChild", () => Edit(null, task.Id), active && !node.ContextOnly);
         Action("HierarchyMove", () => PlannerDialogs.MoveHierarchy(owner, Controller, task), active);
@@ -271,5 +275,5 @@ internal sealed partial class PlannerView : Grid
         siblings.RemoveAll(t => t.Id == source.Id); int index = siblings.FindIndex(t => t.Id == target.Id); if (index < 0) return false; siblings.Insert(index + (after ? 1 : 0), source);
         dropping = true; try { return await Controller.ExecuteAsync(new ReorderTodos([.. siblings.Select(TodoRef.Of)], Controller.SelectedDate, Controller.Today)); } finally { dropping = false; }
     }
-    internal void Detach() { CancelTodoDrag(); owner.Deactivated -= TodoDragDeactivated; Controller.Changed -= Refresh; Controller.ClockChanged -= RefreshDeadlineColors; }
+    internal void Detach() { CancelTodoDrag(); owner.RemoveHandler(Mouse.PreviewMouseWheelEvent, new MouseWheelEventHandler(TodoWheel)); owner.Deactivated -= TodoDragDeactivated; Controller.Changed -= Refresh; Controller.ClockChanged -= RefreshDeadlineColors; }
 }

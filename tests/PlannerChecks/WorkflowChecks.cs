@@ -5,8 +5,51 @@ using System.Text.Json.Nodes;
 
 internal static partial class Checks
 {
+    static async Task BackdateChecks(string output)
+    {
+        var path = TestFile(output, "carry-backdate");
+        var options = Utc with { TimeZoneId = "Eastern Standard Time" };
+        var today = PlannerTime.LocalDate(Now, options.TimeZoneId);
+        var start = today.AddDays(-6); var actual = today.AddDays(-2);
+        var w = await PlannerWorkspace.OpenAsync(new(path), options, () => Now);
+        Todo Get(Guid id) => w.Snapshot!.Todos.Single(t => t.Id == id);
+        bool Visible(Guid id, DateOnly date) => PlannerQueries.TodosOn(w.Snapshot!, date, today).Any(t => t.Id == id);
+        var h = await Run(w, new SaveTodo(Todo("History", start) with { Kind = TodoKind.CarryHistory }));
+        var l = await Run(w, new SaveTodo(Todo("Latest", start) with { Kind = TodoKind.CarryLatest }));
+        await Run(w, new MoveCarryTodo(Ref(l), today));
+        await Run(w, new SetTodoCompleted(Ref(h), true, actual));
+        Check("history freezes at clicked day inclusive", Visible(h, start) && Visible(h, actual) && !Visible(h, actual.AddDays(1)) && !Visible(h, today));
+        Check("completion instant uses display zone, modification uses edit clock", Get(h).CompletedAt == PlannerTime.Boundary(actual, options.TimeZoneId) && Get(h).ModifiedAt == Now);
+        await Run(w, new SetTodoCompleted(Ref(l), true, actual));
+        Check("latest only on backdated day, prior explicit moves retained", !Visible(l, start) && Visible(l, actual) && !Visible(l, today) && Get(l).Moves.Length == 1 && Get(l).CarryDate == today);
+        await Run(w, new SetTodoCompleted(Ref(l), true, actual.AddDays(1)));
+        Check("correcting to DST transition day moves latest without duplicating", !Visible(l, actual) && Visible(l, actual.AddDays(1)) && PlannerTime.LocalDate(Get(l).CompletedAt!.Value, options.TimeZoneId) == actual.AddDays(1));
+        await w.UndoAsync(); Check("undo restores previous completion day", Visible(l, actual));
+        await w.RedoAsync(); w = await PlannerWorkspace.OpenAsync(new(path), options, () => Now);
+        Check("reopen restores both carry modes and corrected dates", Visible(l, actual.AddDays(1)) && Visible(h, start) && !Visible(h, today) && !Visible(l, today));
+        await Run(w, new SetTodoCompleted(Ref(l), false));
+        Check("reopening resumes original latest schedule", !Visible(l, actual.AddDays(1)) && Visible(l, today) && Get(l).FrozenCarryDate == null && Get(l).Moves.Length == 1);
+        var plain = await Run(w, new SaveTodo(Todo("plain", start)));
+        var bytes = File.ReadAllBytes(path);
+        foreach (var invalid in new SetTodoCompleted[] { new(Ref(h), true, start.AddDays(-1)), new(Ref(l), true, today.AddDays(1)), new(Ref(l), false, today), new(Ref(plain), true, today) })
+            Check("invalid completion day leaves bytes unchanged " + invalid.CompletedOn + "/" + invalid.Completed,
+                (await w.ExecuteAsync(invalid)).Diagnostic == "InvalidCompletionDay" && bytes.SequenceEqual(File.ReadAllBytes(path)));
+        var parent = await Run(w, new SaveTodo(Todo("carried parent", start) with { Kind = TodoKind.CarryHistory }));
+        var child = await Run(w, new AddChildTodo(Todo("carried child", start) with { Kind = TodoKind.CarryLatest }, Ref(parent)));
+        await Run(w, new SetTodoCompleted(Ref(parent), true, actual));
+        var snapshot = Get(parent).CompletionSnapshot?.Id;
+        Check("backdated cascade ends pending child carry", snapshot != null && !Visible(child, today) && Visible(child, actual));
+        await Run(w, new SetTodoCompleted(Ref(parent), true, actual.AddDays(1)));
+        Check("correction does not overwrite child history or snapshot", Get(parent).CompletionSnapshot?.Id == snapshot && Get(child).FrozenCarryDate == actual);
+        await Run(w, new SetTodoCompleted(Ref(parent), false));
+        Check("uncheck restores child after correction", Get(child).Status == TodoStatus.Pending && Visible(child, today));
+        await Run(w, new SetTodoCompleted(Ref(child), true, actual));
+        Check("automatic parent ends on actual last child completion", Get(parent).FrozenCarryDate == actual && !Visible(parent, today));
+    }
+
     static async Task WorkflowChecks(string output)
     {
+        await BackdateChecks(output);
         var day = new DateOnly(2026, 11, 2); var path = TestFile(output, "workflow");
         var w = await PlannerWorkspace.OpenAsync(new(path), Utc, () => Now);
         var a = await Run(w, new SaveTodo(Todo("A", day, 0))); var b = await Run(w, new SaveTodo(Todo("B", day, 1024)));

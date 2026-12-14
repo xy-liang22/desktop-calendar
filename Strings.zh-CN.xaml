@@ -56,7 +56,12 @@
  <s:String x:Key="BulkSelectSubtree">此周期转换涉及子树。请明确勾选全部后代后重试；本次未保存。</s:String>
  <s:String x:Key="BulkSelectSeriesRoot">周期类型转换需要选中系列根任务及其后代；仅改单次日期可独立选择。</s:String>
  <s:String x:Key="BulkCompletedHistory">此操作会改写已完成周期历史，请取消勾选该历史条目或另选未完成发生。</s:String>
- <s:String x:Key="HierarchyMove">调整任务层级…</s:String>
+ <s:String x:Key="HierarchyMove">调整层级 / 设为子任务…</s:String>
+ <s:String x:Key="CarryBackdate">补记完成日期…</s:String>
+ <s:String x:Key="CarryCorrect">更正完成日期…</s:String>
+ <s:String x:Key="CarryCompletedOn">实际完成日期</s:String>
+ <s:String x:Key="CarryInvalidDay">请选择从计划日到今天之间的日期。</s:String>
+ <s:String x:Key="CarryCompletionHint">选择实际完成的那一天。保留历史会显示到当天，仅最新只显示在当天。取消完成后恢复顺延。</s:String>
  <s:String x:Key="HierarchyRoot">移至顶层（保留子树）</s:String>
  <s:String x:Key="HierarchyDetachType">移出周期后的类型</s:String>
  <s:String x:Key="HierarchyHint">保留任务 ID、关联和子树。父任务会重新计算进度；结构变更使旧完成快照失效。周期后续范围保留已完成历史。</s:String>
@@ -64,7 +69,7 @@
  <s:String x:Key="HierarchyDetachSingle">跨系列或移出系列先转换所选单次发生，其他日期保持原规则。</s:String>
  <s:String x:Key="HierarchyCycle">不能移入自身或后代任务。</s:String>
  <s:String x:Key="WorkflowInvalid">无法应用此修改，请检查选择范围、层级及日期。原数据未改变。</s:String>
- <s:String x:Key="TodoDragHint">拖至上下边缘排序，中心成为子任务；可滚轮滚动，Esc 取消。</s:String>
+ <s:String x:Key="TodoDragHint">上下边缘排序，中心设为子任务。滚轮或贴近列表边缘滚动，Esc 取消。</s:String>
  <s:String x:Key="TodoDragSiblingOnly">未完成与已完成分组不能混排；移至中心可调整层级。</s:String>
  <s:String x:Key="TodoDragChild">松开后确认成为子任务：</s:String>
  <s:String x:Key="TodoDragBefore">放在前面：</s:String>

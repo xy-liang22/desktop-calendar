@@ -81,6 +81,35 @@ internal static partial class PlannerDialogs
             bool ok = await controller.ExecuteAsync(new CancelSeries(key.SeriesId, key.Date, selected, key.NodeId)); if (!ok) sheet.Error.Text = T(controller.NoticeKey); return ok;
         }); apply.Content = T("RepeatCancelApply"); Show(owner, sheet);
     }
+    static DateOnly CompletionDefault(PlannerController c, Todo task) =>
+        task.FrozenCarryDate ?? (c.SelectedDate >= task.PlannedDate && c.SelectedDate < c.Today ? c.SelectedDate : c.Today);
+
+    internal static void CompleteCarry(MainWindow owner, PlannerController controller, Todo task)
+    {
+        if (!controller.Writable || task.PlannedDate > controller.Today) return;
+        var sheet = new Sheet(T(task.Status == TodoStatus.Completed ? "CarryCorrect" : "CarryBackdate"));
+        var before = controller.State;
+        var title = PlannerView.Text(task.Title, 14); title.TextWrapping = System.Windows.TextWrapping.Wrap;
+        sheet.Body.Children.Add(title);
+        var picker = new DatePicker { SelectedDate = CompletionDefault(controller, task).ToDateTime(TimeOnly.MinValue) };
+        bool invalid = false;
+        picker.DateValidationError += (_, e) => { e.ThrowException = false; invalid = true; sheet.Error.Text = T("CarryInvalidDay"); };
+        picker.SelectedDateChanged += (_, _) => { invalid = false; sheet.Error.Text = ""; };
+        sheet.Field("CarryCompletedOn", picker);
+        var hint = PlannerView.Text(T("CarryCompletionHint"), 11, "#A2AFBC"); hint.TextWrapping = System.Windows.TextWrapping.Wrap; sheet.Body.Children.Add(hint);
+        sheet.Save(async () =>
+        {
+            if (controller.State != before) { sheet.Error.Text = T("PlannerStaleEdit"); return false; }
+            if (!TodoDraftRules.Date(picker, true, out var day) || invalid || day < task.PlannedDate || day > controller.Today)
+            { sheet.Error.Text = T("CarryInvalidDay"); return false; }
+            if (day == task.FrozenCarryDate) return true;
+            if (!await controller.ExecuteAsync(new SetTodoCompleted(TodoRef.Of(task), true, day)))
+            { sheet.Error.Text = T(controller.NoticeKey); return false; }
+            controller.Select(day!.Value, true);
+            return true;
+        });
+        Show(owner, sheet);
+    }
     internal static void MoveCarry(MainWindow owner, PlannerController controller, Todo task)
     {
         if (!controller.Writable || task.Status != TodoStatus.Pending) return;

@@ -139,7 +139,7 @@ internal static partial class PlannerDialogs
         var sheet = new Sheet(title); var body = PlannerView.Text(message); body.TextWrapping = TextWrapping.Wrap; sheet.Body.Children.Add(body);
         sheet.Actions.Children.Add(PlannerView.Button(T("PlannerCancel"), sheet.Close)); sheet.Actions.Children.Add(PlannerView.Button(T("PlannerConfirm"), () => sheet.DialogResult = true)); return Show(owner, sheet) == true;
     }
-    internal static bool Edit(MainWindow owner, PlannerController controller, Todo? original, Guid? parent = null, Todo? newDraft = null)
+    internal static bool Edit(MainWindow owner, PlannerController controller, Todo? original, Guid? parent = null, Todo? newDraft = null, bool focusDeadline = false)
     {
         if (!controller.Writable || original is { Status: TodoStatus.Cancelled } or { Kind: TodoKind.SeriesTemplate }) return false;
         var draft = original ?? newDraft ?? controller.NewTodo("", parent);
@@ -181,7 +181,9 @@ internal static partial class PlannerDialogs
         var zone = TimeZoneChoices.Create(draft.PlannedTimeZoneId ?? (draft.Origin == null ? null : TodoTime.SourceZone(controller.State!, draft)), "FloatingTodoTime"); sheet.Field("TodoTimeZone", zone);
         var offset = Input(draft.PlannedOffset is TimeSpan o ? PeriodFields.Offset(o) : ""); sheet.Field("TodoTimeOffset", offset);
         var zoneHint = PlannerView.Text(T("TodoTimeZoneHint"), 10); zoneHint.TextWrapping = TextWrapping.Wrap; sheet.Body.Children.Add(zoneHint);
-        var deadline = new DeadlineFields(draft, controller.DisplayZone); sheet.Body.Children.Add(new Expander { Header = T("Deadline"), Content = deadline, IsExpanded = draft.Deadline != null });
+        var deadline = new DeadlineFields(draft, controller.DisplayZone);
+        var deadlineSection = new Expander { Header = T("Deadline"), Content = deadline, IsExpanded = focusDeadline || draft.Deadline != null };
+        sheet.Body.Children.Add(deadlineSection);
         RecurrenceFields? repeat = null; Expander? repeatSection = null;
         if (newRoot)
         {
@@ -195,6 +197,18 @@ internal static partial class PlannerDialogs
         bool hasChildren = original != null && PlannerQueries.Children(controller.State!, original).Length > 0;
         var automatic = new CheckBox { Content = T("PlannerDerivedProgress"), IsChecked = initialAuto, Margin = new Thickness(0, 5, 0, 5) }; var progress = Input(draft.ManualProgress.ToString(CultureInfo.InvariantCulture)); sheet.Field("PlannerProgress", progress); sheet.Body.Children.Add(automatic); automatic.Click += (_, _) => { autoTouched = true; progress.IsEnabled = !hasChildren || automatic.IsChecked != true; }; progress.IsEnabled = !hasChildren || automatic.IsChecked != true;
         var completed = new CheckBox { Content = T("PlannerCompleted"), IsChecked = draft.Status == TodoStatus.Completed, Margin = new Thickness(0, 6, 0, 6) }; sheet.Body.Children.Add(completed);
+        DatePicker? completionDate = null;
+        bool invalidCompletionDate = false;
+        if (carry && draft.PlannedDate <= controller.Today)
+        {
+            completionDate = new DatePicker { SelectedDate = CompletionDefault(controller, draft).ToDateTime(TimeOnly.MinValue),
+                IsEnabled = completed.IsChecked == true, ToolTip = T("CarryCompletionHint") };
+            sheet.Field("CarryCompletedOn", completionDate);
+            completionDate.DateValidationError += (_, e) => { e.ThrowException = false; invalidCompletionDate = true; sheet.Error.Text = T("CarryInvalidDay"); };
+            completionDate.SelectedDateChanged += (_, _) => invalidCompletionDate = false;
+            completed.Checked += (_, _) => completionDate.IsEnabled = true;
+            completed.Unchecked += (_, _) => completionDate.IsEnabled = false;
+        }
         bool wasFollowing = false; DateTime? childDate = date.SelectedDate;
         void KindChanged()
         {
@@ -223,7 +237,12 @@ internal static partial class PlannerDialogs
             var dateInput = date.Template?.FindName("PART_TextBox", date) as System.Windows.Controls.Primitives.DatePickerTextBox;
             if (!DateTime.TryParse(dateInput?.Text ?? date.Text, CultureInfo.GetCultureInfo(T("PlannerUiLanguage")), DateTimeStyles.AllowWhiteSpaces, out var parsedDate)) { sheet.Error.Text = T("PlannerDateRequired"); return false; }
             date.SelectedDate = parsedDate.Date;
-            if (!invalidDate && Signature() == initial && deadline.Signature == initialDeadline && (original != null || sheet.CloseWithoutChanges && string.IsNullOrWhiteSpace(title.Text))) return true;
+            DateOnly? day = null;
+            if (completionDate != null && completed.IsChecked == true &&
+                (!TodoDraftRules.Date(completionDate, true, out day) || invalidCompletionDate || day != draft.FrozenCarryDate && (day < draft.PlannedDate || day > controller.Today)))
+            { sheet.Error.Text = T("CarryInvalidDay"); return false; }
+            bool changeDay = day != null && day != draft.FrozenCarryDate;
+            if (!changeDay && !invalidDate && Signature() == initial && deadline.Signature == initialDeadline && (original != null || sheet.CloseWithoutChanges && string.IsNullOrWhiteSpace(title.Text))) return true;
             if (!TodoDraftRules.Title(title.Text)) { sheet.Error.Text = T("PlannerTitleRequired"); return false; }
             if (invalidDate || date.SelectedDate == null) { sheet.Error.Text = T("PlannerDateRequired"); return false; }
             if (!TodoDraftRules.Time(time.Text, out var planned)) { sheet.Error.Text = T("PlannerTimeInvalid"); return false; }
@@ -272,13 +291,15 @@ internal static partial class PlannerDialogs
             }
             if (selectedScope != EditScope.Single && !Confirm(owner, T("RepeatScope"), T("RepeatApplyConfirm") + "\n" + (scope?.SelectedItem as ScopeChoice)?.Name)) return false;
             bool allowCompletion = selectedScope == EditScope.Single && !(newRoot && type?.SelectedIndex == 3);
-            if (allowCompletion && completed.IsChecked != (draft.Status == TodoStatus.Completed)) commands.Add(new SetTodoCompleted(completionRef, completed.IsChecked == true));
+            if (allowCompletion && (changeDay || completed.IsChecked != (draft.Status == TodoStatus.Completed)))
+                commands.Add(new SetTodoCompleted(completionRef, completed.IsChecked == true, day));
             commands.AddRange(goals.Commands(todo: completionRef));
             bool ok = await controller.ExecuteAsync(new BatchCommand([.. commands]));
             if (ok)
             {
                 var saved = PlannerQueries.Resolve(controller.State!, completionRef);
-                if (saved?.Kind == TodoKind.CarryLatest) showDate = PlannerQueries.CarryEnd(saved, controller.Today);
+                if (changeDay) showDate = day!.Value;
+                else if (saved?.Kind == TodoKind.CarryLatest) showDate = PlannerQueries.CarryEnd(saved, controller.Today);
                 else if (original != null && saved?.Kind == TodoKind.CarryHistory && controller.On(controller.SelectedDate).Any(t => t.Id == saved.Id)) showDate = controller.SelectedDate;
                 else if (saved?.Kind is TodoKind.Once or TodoKind.Occurrence) showDate = TodoTime.Display(controller.State!, saved).Date;
                 controller.Select(showDate, true);
@@ -286,7 +307,17 @@ internal static partial class PlannerDialogs
             else sheet.Error.Text = T(controller.NoticeKey);
             return ok;
         }, true);
-        sheet.Loaded += (_, _) => title.Focus(); return Show(owner, sheet) == true;
+        sheet.Loaded += (_, _) =>
+        {
+            if (!focusDeadline) title.Focus();
+            else sheet.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!sheet.IsVisible) return;
+                deadline.Children[0].Focus();
+                deadlineSection.BringIntoView();
+            }));
+        };
+        return Show(owner, sheet) == true;
     }
     internal static void Delete(MainWindow owner, PlannerController controller, Todo task)
     {

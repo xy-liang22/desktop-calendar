@@ -255,7 +255,7 @@
  <s:String x:Key="RepeatCancel">Cancel / stop recurring task</s:String>
  <s:String x:Key="RepeatCancelApply">Confirm cancellation scope</s:String>
  <s:String x:Key="RepeatCancelHint">Incomplete items are cancelled within this scope. Completed history and necessary ancestors remain. Undo is available. Subtask operations affect only that branch.</s:String>
- <s:String x:Key="RepeatCarryHint">An ongoing task shares one ID and completion state. While incomplete it extends to today. Moving it forward is recorded; completion freezes its existing display range.</s:String>
+ <s:String x:Key="RepeatCarryHint">Moving forward keeps the original plan and history. To record a past completion, choose “Mark complete on…” in the task menu.</s:String>
  <s:String x:Key="RepeatCarryHistory">Ongoing: keep historical dates</s:String>
  <s:String x:Key="RepeatCarryLatest">Ongoing: latest date only</s:String>
  <s:String x:Key="RepeatCompletedProtected">Completed history is protected. Uncomplete this occurrence before cancelling it.</s:String>
@@ -352,12 +352,12 @@
  <s:String x:Key="ChildrenCollapseSetting">Collapse completed subtasks by default</s:String>
  <s:String x:Key="ChildrenHideDone">Hide completed subtasks ({0})</s:String>
  <s:String x:Key="ShortcutUnavailable">Invalid or unavailable shortcut. Choose another combination. The previous shortcut remains active.</s:String>
- <s:String x:Key="ShortcutSetting">Show component shortcut</s:String>
+ <s:String x:Key="ShortcutSetting">Show / hide shortcut</s:String>
  <s:String x:Key="TodoConversionConfirm">Change task type? Completed history stays. Replaced unfinished records are cancelled; undo is available. Links move to matching replacements; unmatched links remain on the old records.</s:String>
  <s:String x:Key="TodoConversionHint">One-off and carry conversions retain identity and links. Recurring conversions replace unfinished occurrences from the effective date; completed history remains, and replacements get new identities. Use Recurrence rule to change cadence.</s:String>
  <s:String x:Key="TodoChangeType">Change task type…</s:String>
  <s:String x:Key="ChildrenShowDone">Show completed subtasks ({0})</s:String>
- <s:String x:Key="ShortcutHint">Use Ctrl/Alt, optionally Shift, plus a letter, digit or function key (except F12). Disabled by default; suggested Ctrl+Alt+D. Reveals the component without changing the topmost preference.</s:String>
+ <s:String x:Key="ShortcutHint">Use Ctrl/Alt, optionally Shift, plus a letter, digit or function key (except F12). Disabled by default. Try Ctrl+Alt+D. Press to show, then press again while active to hide to the tray. Paused during dialogs.</s:String>
  <s:String x:Key="FixedLastWeek">Last visible week (inclusive, linked to row count)</s:String>
  <s:String x:Key="FixedRowCount">Number of weeks (1–12 rows)</s:String>
  <s:String x:Key="FixedFirstWeek">First visible week (choose any day in it)</s:String>
@@ -553,7 +553,12 @@
  <s:String x:Key="BulkSelectSubtree">This series conversion affects a subtree. Explicitly select all descendants and retry; nothing was saved.</s:String>
  <s:String x:Key="BulkSelectSeriesRoot">Series conversion requires its root and descendants. An occurrence date can be changed independently.</s:String>
  <s:String x:Key="BulkCompletedHistory">This would rewrite completed series history. Deselect that historical entry or choose an unfinished occurrence.</s:String>
- <s:String x:Key="HierarchyMove">Move in hierarchy…</s:String>
+ <s:String x:Key="HierarchyMove">Move / make subtask…</s:String>
+ <s:String x:Key="CarryBackdate">Mark complete on…</s:String>
+ <s:String x:Key="CarryCorrect">Correct completion date…</s:String>
+ <s:String x:Key="CarryCompletedOn">Actual completion date</s:String>
+ <s:String x:Key="CarryInvalidDay">Choose a date from the planned day through today.</s:String>
+ <s:String x:Key="CarryCompletionHint">History ends on this date. Latest only shows the task on that day alone. Reopen it to resume carrying forward.</s:String>
  <s:String x:Key="HierarchyRoot">Move to root (keep subtree)</s:String>
  <s:String x:Key="HierarchyDetachType">Type after leaving the series</s:String>
  <s:String x:Key="HierarchyHint">Preserves IDs, links and descendants. Parent progress is recalculated and old completion snapshots are invalidated. Future series changes preserve completed history.</s:String>
@@ -561,7 +566,7 @@
  <s:String x:Key="HierarchyDetachSingle">Leaving a series converts the selected occurrence only; other dates retain the rule.</s:String>
  <s:String x:Key="HierarchyCycle">Cannot move into itself or a descendant.</s:String>
  <s:String x:Key="WorkflowInvalid">Cannot apply this change. Check selection, hierarchy and dates. Original data is unchanged.</s:String>
- <s:String x:Key="TodoDragHint">Drag to edges to reorder, center to nest. Wheel scrolls; Esc cancels.</s:String>
+ <s:String x:Key="TodoDragHint">Edges reorder, center nests. Scroll with wheel or at list ends. Esc cancels.</s:String>
  <s:String x:Key="TodoDragSiblingOnly">Pending and completed groups cannot mix. Use the center to change hierarchy.</s:String>
  <s:String x:Key="TodoDragChild">Release to confirm nesting under:</s:String>
  <s:String x:Key="TodoDragBefore">Insert before:</s:String>

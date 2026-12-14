@@ -48,12 +48,12 @@
  <s:String x:Key="ChildrenCollapseSetting">默认折叠已完成子任务</s:String>
  <s:String x:Key="ChildrenHideDone">折叠已完成子任务（{0}）</s:String>
  <s:String x:Key="ShortcutUnavailable">快捷键无效或已被其他程序占用，请换一个组合。原快捷键仍有效。</s:String>
- <s:String x:Key="ShortcutSetting">显示组件快捷键</s:String>
+ <s:String x:Key="ShortcutSetting">显示 / 隐藏组件快捷键</s:String>
  <s:String x:Key="TodoConversionConfirm">确认更改类型？已完成历史会保留；被替换的未完成记录将取消，仍可撤销。关联将迁移到对应的新任务，无法对应的关联保留在旧记录。</s:String>
  <s:String x:Key="TodoConversionHint">普通与持续互转保留原ID及关联。涉及周期任务时，从生效日期起替换未完成发生；已完成历史保留，未来新任务使用新身份。周期规则仍通过“周期规则”修改。</s:String>
  <s:String x:Key="TodoChangeType">更改待办类型…</s:String>
  <s:String x:Key="ChildrenShowDone">展开已完成子任务（{0}）</s:String>
- <s:String x:Key="ShortcutHint">按Ctrl/Alt，可再加Shift，以及字母、数字或功能键（F12除外）。默认关闭，建议Ctrl+Alt+D。仅显示/定位组件，不改变置顶偏好。</s:String>
+ <s:String x:Key="ShortcutHint">按 Ctrl 或 Alt，可加 Shift，再按字母、数字或功能键（F12 除外）。默认关闭，建议 Ctrl+Alt+D。按下唤回组件，在组件中再按一次隐藏到托盘。编辑弹窗打开时暂停切换。</s:String>
  <s:String x:Key="FixedLastWeek">最后一行所在周（含该周，随行数联动）</s:String>
  <s:String x:Key="FixedRowCount">显示周数（1–12 行）</s:String>
  <s:String x:Key="FixedFirstWeek">第一行所在周（任选该周一天）</s:String>

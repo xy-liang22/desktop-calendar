@@ -31,6 +31,12 @@ internal sealed class PlannerController
     internal string DisplayTimeZoneId { get; private set; } = "";
     internal string DisplayZone => TimeZoneChoices.Resolve(DisplayTimeZoneId);
     internal DateOnly Today => PlannerTime.LocalDate(DateTimeOffset.Now, DisplayZone);
+    internal SetTodoCompleted Toggle(Todo task, DateOnly displayedDay)
+    {
+        bool complete = task.Status != TodoStatus.Completed;
+        bool historical = complete && task.Kind == TodoKind.CarryHistory && displayedDay >= task.PlannedDate && displayedDay < Today;
+        return new(TodoRef.Of(task), complete, historical ? displayedDay : null);
+    }
     internal DateOnly SelectedDate { get; private set; }
     internal DateOnly Month { get; private set; }
     internal bool ColorBackground { get; private set; }

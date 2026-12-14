@@ -11,7 +11,7 @@ public sealed record PlaceTodoRelative(ReparentTodo Move, TodoRef Sibling, bool 
 public sealed record SaveTodo(Todo Value) : PlannerCommand;
 public sealed record AddChildTodo(Todo Value, TodoRef Parent) : PlannerCommand;
 public sealed record RenameTodo(TodoRef Todo, string Title, string ExpectedTitle) : PlannerCommand;
-public sealed record SetTodoCompleted(TodoRef Todo, bool Completed) : PlannerCommand;
+public sealed record SetTodoCompleted(TodoRef Todo, bool Completed, DateOnly? CompletedOn = null) : PlannerCommand;
 public sealed record MoveCarryTodo(TodoRef Todo, DateOnly Date) : PlannerCommand;
 public sealed record SetCarryMode(TodoRef Todo, bool KeepHistory) : PlannerCommand;
 public sealed record ConvertTodo(TodoRef Todo, TodoKind Kind, DateOnly EffectiveDate, RecurrenceRule? Rule = null) : PlannerCommand;
@@ -77,7 +77,8 @@ internal static partial class PlannerCommands
         if (command is BatchCommand) return change;
         var protect = command is SetTodoCompleted completion && change.State.Todos.SingleOrDefault(t => t.Id == completion.Todo.Id) is Todo root
             ? TodoCompletion.Descendants(change.State, root).Select(t => t.Id).Append(root.Id).ToHashSet() : null;
-        return change with { State = TodoCompletion.Reconcile(s, change.State, now, protect) };
+        return change with { State = TodoCompletion.Reconcile(s, change.State, now, protect,
+            (command as SetTodoCompleted)?.CompletedOn) };
     }
     static CommandChange ApplyCore(PlannerState s, PlannerCommand command, DateTimeOffset now, int depth)
     {
@@ -135,7 +136,7 @@ internal static partial class PlannerCommands
             {
                 s = Materialize(s, c.Todo); var t = Get(s, c.Todo);
                 foreach (var child in TodoCompletion.Descendants(s, t)) s = Materialize(s, TodoRef.Of(child));
-                return new(TodoCompletion.Set(s, t, c.Completed, now), t.Id);
+                return new(TodoCompletion.Set(s, t, c.Completed, now, c.CompletedOn), t.Id);
             }
             case MoveCarryTodo c:
             {

@@ -71,7 +71,7 @@ internal sealed class DesktopSession : IDisposable
         tray.DoubleClick += (_, _) => Dispatch(() => Locate());
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Save(); };
         CreateWindow(false);
-        Hotkey.Invoked += () => Locate();
+        Hotkey.Invoked += ToggleFromShortcut;
         if (!Hotkey.Apply(Preferences.RevealHotkey)) Window.SettingsNotice.Text = MainWindow.Text("ShortcutUnavailable");
         if (Planner != null) { Planner.PreferencesChanged += Changed; _ = Planner.InitializeAsync(); }
     }
@@ -124,6 +124,16 @@ internal sealed class DesktopSession : IDisposable
         else Window.DesktopMode.Apply(Window.PreferredPinned);
         Window.RefreshLayerStatus(); Window.Activate();
         Changed();
+    }
+    void ToggleFromShortcut()
+    {
+        if (closing || maintenanceDepth > 0 || Window.PlannerDialogDepth > 0) return;
+        if (Window.IsVisible && Window.IsActive && Window.Mode is DisplayMode.Normal or DisplayMode.Compact)
+        {
+            Window.PlannerView?.CancelTodoDrag();
+            Window.HideToTray();
+        }
+        else Locate();
     }
     internal void ShellSignal()
     {
